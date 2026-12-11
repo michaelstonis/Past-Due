@@ -1,6 +1,6 @@
 cask "past-due" do
-  version "1.7.0"
-  sha256 "5a2cab075ced51303382105c3a6929fb56e0495135d6ca236c1e35631af81484"
+  version "1.8.0"
+  sha256 "4e71e461d13d3ce94c4546b194f2c61a60081cdffc41dec1946797879a1fae62"
 
   url "https://github.com/michaelstonis/Past-Due/releases/download/v#{version}/Past-Due-#{version}.dmg"
   name "Past Due"

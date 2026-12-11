@@ -1,3 +1,8 @@
+# 1.8.0
+#### New and Improved:
+- Serialize package manager updates one at a time (#36).
+- Per-package update terminal, optional provider counts, richer status & progress UI, and GitKraken/pkg cask discovery (#35).
+
 # 1.7.0
 #### New and Improved:
 - Add per-package-manager sidebar sections, settings toggles, and self-update dialog.
