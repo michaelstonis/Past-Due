@@ -87,15 +87,31 @@ extension App.Source {
 // MARK: Accessors
 
 extension App.Source.SupportState {
-	/// Returns an image using the system status indicator (colored dot) for the given status.
+	/// Returns an SF Symbol status indicator image with semantic color tinting for the given support state.
 	var statusImage: NSImage {
-		let name = switch self {
-		case .full: NSImage.statusAvailableName
-		case .limited: NSImage.statusPartiallyAvailableName
-		case .none: NSImage.statusUnavailableName
+		let symbolName: String
+		let color: NSColor
+		switch self {
+		case .full:
+			symbolName = "checkmark.circle.fill"
+			color = .systemGreen
+		case .limited:
+			symbolName = "arrow.up.forward.circle.fill"
+			color = .systemOrange
+		case .none:
+			symbolName = "minus.circle.fill"
+			color = .secondaryLabelColor
 		}
-		
-		return NSImage(named: name)!
+		return Self.symbolImage(named: symbolName, tintColor: color)
+	}
+	
+	static func symbolImage(named symbolName: String, tintColor: NSColor, pointSize: CGFloat = 13) -> NSImage {
+		let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)
+			.applying(NSImage.SymbolConfiguration(hierarchicalColor: tintColor))
+		if let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+			return symbol
+		}
+		return NSImage(named: NSImage.statusNoneName)!
 	}
 	
 	/// Returns a label briefly describing the given status.

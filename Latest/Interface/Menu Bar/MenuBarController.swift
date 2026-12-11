@@ -63,15 +63,14 @@ final class MenuBarController: NSObject, NSMenuDelegate, Observer {
 	
 	private func availableUpdates() -> [App] {
 		let includeExternal = AppListSettings.shared.includeAppsWithLimitedSupport
-		let includeHomebrew = AppListSettings.shared.includeHomebrewUpdates
 		return UpdateCheckCoordinator.shared.appProvider.updatableApps
-			.filter { (includeExternal || $0.usesBuiltInUpdater) && (includeHomebrew || !$0.isManagedByHomebrew) }
+			.filter { (includeExternal || $0.usesBuiltInUpdater) && $0.isPackageSourceEnabled }
 			.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 	}
 	
 	private func updateBadgeCount() {
 		guard let button = statusItem?.button else { return }
-		let count = availableUpdates().count
+		let count = availableUpdates().filter { $0.isCountedInAppBadge }.count
 		if count > 0 {
 			button.title = " \(NumberFormatter.localizedString(from: NSNumber(value: count), number: .none))"
 		} else {

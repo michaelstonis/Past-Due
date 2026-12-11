@@ -102,8 +102,7 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
     
     /// Open all apps that have an update available. If apps from the Mac App Store are there as well, open the Mac App Store
     @IBAction func updateAll(_ sender: Any?) {
-		let includeHomebrew = AppListSettings.shared.includeHomebrewUpdates
-		let apps = UpdateCheckCoordinator.shared.appProvider.updatableApps.filter { includeHomebrew || !$0.isManagedByHomebrew }
+		let apps = UpdateCheckCoordinator.shared.appProvider.updatableApps.filter { $0.isPackageSourceEnabled }
 		
 		// Check if there are app store updates
 		if apps.contains(where: { $0.bundle.source == .appStore }) {
@@ -177,6 +176,16 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
 			)
 			menu.insertItem(brewItem, at: ignoredIndex + 1)
 		}
+		if let brewIndex = menu.items.firstIndex(where: { $0.action == #selector(toggleShowHomebrewPackages(_:)) }),
+		   !menu.items.contains(where: { $0.action == #selector(toggleUpdateTerminal(_:)) }) {
+			let terminalItem = NSMenuItem(
+				title: NSLocalizedString("ShowUpdateTerminalMenuItem", value: "Show Update Terminal", comment: "View menu item to show or hide the docked update terminal"),
+				action: #selector(toggleUpdateTerminal(_:)),
+				keyEquivalent: "t"
+			)
+			terminalItem.keyEquivalentModifierMask = [.command, .shift]
+			menu.insertItem(terminalItem, at: brewIndex + 1)
+		}
         menu.items.forEach { (menuItem) in
 			// Sort By menu constructed dynamically
 			if menuItem.identifier == NSUserInterfaceItemIdentifier(rawValue: "sortByMenu") {
@@ -192,6 +201,8 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
                 menuItem.state = AppListSettings.shared.showIgnoredUpdates ? .on : .off
 			case #selector(toggleShowHomebrewPackages(_:)):
 				menuItem.state = AppListSettings.shared.includeHomebrewUpdates ? .on : .off
+			case #selector(toggleUpdateTerminal(_:)):
+				menuItem.state = self.releaseNotesViewController.isTerminalVisible ? .on : .off
             default:
                 ()
             }
@@ -265,6 +276,10 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
 		AppListSettings.shared.includeHomebrewUpdates.toggle()
 	}
 	
+	@IBAction func toggleUpdateTerminal(_ sender: Any?) {
+		self.releaseNotesViewController.toggleTerminal()
+	}
+	
 	@IBAction func exportAppList(_ sender: Any?) {
 		guard let window = self.window else { return }
 		let savePanel = NSSavePanel()
@@ -302,8 +317,7 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
 	
 	/// Whether there are any updatable apps.
 	private var hasUpdatesAvailable: Bool {
-		let includeHomebrew = AppListSettings.shared.includeHomebrewUpdates
-		return UpdateCheckCoordinator.shared.appProvider.updatableApps.contains { includeHomebrew || !$0.isManagedByHomebrew }
+		return UpdateCheckCoordinator.shared.appProvider.updatableApps.contains { $0.isPackageSourceEnabled }
 	}
 	
 	/// Whether an update check is currently running

@@ -30,7 +30,7 @@ struct AppListSnapshot {
 		self.entries = Self.generateEntries(from: regularApps, filterQuery: filterQuery)
 		self.homebrewEntries = Self.generatePackageEntries(from: homebrewApps, filterQuery: filterQuery)
 		self.regularAvailableUpdateCount = regularApps.filter { $0.updateAvailable && !$0.isIgnored && (showExternal || $0.usesBuiltInUpdater) }.count
-		self.homebrewAvailableUpdateCount = homebrewApps.filter { $0.updateAvailable && !$0.isIgnored }.count
+		self.homebrewAvailableUpdateCount = homebrewApps.filter { $0.updateAvailable && !$0.isIgnored && $0.isCountedInAppBadge }.count
 	}
 	
 	/// Returns a new snapshot containing an updated filter query.

@@ -37,18 +37,24 @@ class SupportStatusInfoViewController: NSViewController {
 	private func updateUI() {
 		guard let app else { return }
 		
-		statusImageView.image = app.supportState.statusImage
-		titleLabel.stringValue = app.supportState.label
+		statusImageView.image = app.statusIndicatorImage
+		titleLabel.stringValue = "\(app.statusCompactLabel) · \(app.statusSourceSummary)"
 		
 		switch app.supportState {
 		case .none:
 			descriptionLabel.stringValue = NSLocalizedString("NoSupportDescription", comment: "Description for apps without support.")
 			reportIssueButton.isHidden = true
 		case .limited:
-			descriptionLabel.stringValue = NSLocalizedString("LimitedSupportDescription", comment: "Description for apps with limited support.")
+			let base = NSLocalizedString("LimitedSupportDescription", comment: "Description for apps with limited support.")
+			if app.bundle.isSetappBundle {
+				descriptionLabel.stringValue = "\(base)\n\nSource: Setapp. Past Due detects new versions and opens Setapp to install them."
+			} else {
+				descriptionLabel.stringValue = "\(base)\n\nSource: Homebrew Cask Catalog. Reinstalling this app via Homebrew Cask enables one-click updates inside Past Due."
+			}
 			reportIssueButton.isHidden = true
 		case .full:
-			descriptionLabel.stringValue = NSLocalizedString("FullSupportDescription", comment: "Description for apps with full support.")
+			let base = NSLocalizedString("FullSupportDescription", comment: "Description for apps with full support.")
+			descriptionLabel.stringValue = "\(base)\n\nSource: \(app.statusSourceSummary)."
 			reportIssueButton.isHidden = false
 		}
 	}

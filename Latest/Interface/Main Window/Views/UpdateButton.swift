@@ -138,27 +138,28 @@ class UpdateButton: NSButton {
 			self.toolTip = NSLocalizedString("InitializingUpdateStatus", comment: "Update progress state of initializing an update")
 		
 		case .downloading(let loadedSize, let totalSize):
-			self.updateInterfaceVisibility(with: .progress)
-			
-			// Downloading goes to 75% of the progress
-			self.contentCell.updateProgress = (Double(loadedSize) / Double(totalSize)) * 0.75
-			
-			let byteFormatter = ByteCountFormatter()
-			byteFormatter.countStyle = .file
-			
-			let formatString = NSLocalizedString("DownloadingUpdateStatus", comment: "Update progress state of downloading an update. The first %@ stands for the already downloaded bytes, the second one for the total amount of bytes. One expected output would be 'Downloading 3 MB of 21 MB'")
-			self.toolTip = String.localizedStringWithFormat(formatString, byteFormatter.string(fromByteCount: loadedSize), byteFormatter.string(fromByteCount: totalSize))
+			if totalSize > 0 {
+				self.updateInterfaceVisibility(with: .progress)
+				// Downloading goes to 75% of the progress
+				self.contentCell.updateProgress = (Double(loadedSize) / Double(totalSize)) * 0.75
+			} else {
+				self.updateInterfaceVisibility(with: .indeterminate)
+			}
+			self.toolTip = state.statusText
 		
 		case .extracting(let progress):
-			self.updateInterfaceVisibility(with: .progress)
-			
-			// Extracting goes to 95%
-			self.contentCell.updateProgress = 0.75 + (progress * 0.25)
-			self.toolTip = NSLocalizedString("ExtractingUpdateStatus", comment: "Update progress state of extracting the downloaded update")
+			if progress > 0 {
+				self.updateInterfaceVisibility(with: .progress)
+				// Extracting goes to 95%
+				self.contentCell.updateProgress = 0.75 + (progress * 0.25)
+			} else {
+				self.updateInterfaceVisibility(with: .indeterminate)
+			}
+			self.toolTip = state.statusText
 		
 		case .installing:
 			self.updateInterfaceVisibility(with: .indeterminate)
-			self.toolTip = NSLocalizedString("InstallingUpdateStatus", comment: "Update progress state of installing an update")
+			self.toolTip = state.statusText
 		
 		case .error(let error):
 			self.updateInterfaceVisibility(with: self.showActionButton ? .error : .none)

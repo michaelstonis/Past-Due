@@ -20,6 +20,13 @@ private let IncludeNPMUpdatesKey = "IncludeNPMUpdatesKey"
 private let IncludeCargoUpdatesKey = "IncludeCargoUpdatesKey"
 private let IncludeAdditionalPackageManagersKey = "IncludeAdditionalPackageManagersKey"
 
+private let CountHomebrewUpdatesKey = "CountHomebrewUpdatesKey"
+private let CountMacPortsUpdatesKey = "CountMacPortsUpdatesKey"
+private let CountNixUpdatesKey = "CountNixUpdatesKey"
+private let CountUVUpdatesKey = "CountUVUpdatesKey"
+private let CountNPMUpdatesKey = "CountNPMUpdatesKey"
+private let CountCargoUpdatesKey = "CountCargoUpdatesKey"
+
 /// Observable front end to app list preferences.
 struct AppListSettings: Observable {
 	
@@ -60,7 +67,13 @@ struct AppListSettings: Observable {
 			IncludeUVUpdatesKey: true,
 			IncludeNPMUpdatesKey: true,
 			IncludeCargoUpdatesKey: true,
-			IncludeAdditionalPackageManagersKey: true
+			IncludeAdditionalPackageManagersKey: true,
+			CountHomebrewUpdatesKey: true,
+			CountMacPortsUpdatesKey: true,
+			CountNixUpdatesKey: true,
+			CountUVUpdatesKey: true,
+			CountNPMUpdatesKey: true,
+			CountCargoUpdatesKey: true
 		])
 	}
 	
@@ -162,6 +175,42 @@ struct AppListSettings: Observable {
 	var includeCargoUpdates: Bool {
 		set { set(newValue, forKey: IncludeCargoUpdatesKey) }
 		get { UserDefaults.standard.bool(forKey: IncludeCargoUpdatesKey) }
+	}
+	
+	/// Whether Homebrew updates are included in the app's displayed update counts (Dock badge, window subtitle, menu bar).
+	var countHomebrewUpdates: Bool {
+		set { set(newValue, forKey: CountHomebrewUpdatesKey) }
+		get { UserDefaults.standard.bool(forKey: CountHomebrewUpdatesKey) }
+	}
+	
+	/// Whether MacPorts updates are included in the app's displayed update counts.
+	var countMacPortsUpdates: Bool {
+		set { set(newValue, forKey: CountMacPortsUpdatesKey) }
+		get { UserDefaults.standard.bool(forKey: CountMacPortsUpdatesKey) }
+	}
+	
+	/// Whether Nix updates are included in the app's displayed update counts.
+	var countNixUpdates: Bool {
+		set { set(newValue, forKey: CountNixUpdatesKey) }
+		get { UserDefaults.standard.bool(forKey: CountNixUpdatesKey) }
+	}
+	
+	/// Whether Python CLI (`uv` / `pipx`) updates are included in the app's displayed update counts.
+	var countUVUpdates: Bool {
+		set { set(newValue, forKey: CountUVUpdatesKey) }
+		get { UserDefaults.standard.bool(forKey: CountUVUpdatesKey) }
+	}
+	
+	/// Whether global npm (`npm -g`) updates are included in the app's displayed update counts.
+	var countNPMUpdates: Bool {
+		set { set(newValue, forKey: CountNPMUpdatesKey) }
+		get { UserDefaults.standard.bool(forKey: CountNPMUpdatesKey) }
+	}
+	
+	/// Whether Rust CLI (`cargo`) updates are included in the app's displayed update counts.
+	var countCargoUpdates: Bool {
+		set { set(newValue, forKey: CountCargoUpdatesKey) }
+		get { UserDefaults.standard.bool(forKey: CountCargoUpdatesKey) }
 	}
 	
 	/// Convenience property that toggles or checks whether any additional package manager is enabled.

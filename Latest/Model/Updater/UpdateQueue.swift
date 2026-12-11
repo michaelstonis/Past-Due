@@ -27,6 +27,15 @@ class UpdateQueue: OperationQueue, @unchecked Sendable {
 	/// The handler forwarding the current progress state.
 	typealias ProgressHandler = (_: App.Bundle.Identifier) -> Void
 	
+	/// Posted on the main thread whenever any operation changes state in the update queue.
+	static let didChangeActiveOperationsNotification = Notification.Name("UpdateQueueDidChangeActiveOperations")
+	
+	/// Number of currently active (in-progress or queued) update operations.
+	var activeOperationCount: Int {
+		guard let updateOperations = self.operations as? [UpdateOperation] else { return 0 }
+		return updateOperations.filter { $0.progressState.isActive }.count
+	}
+	
 	/// Cancels the update operation for the given app.
 	func cancelUpdate(for identifier: App.Bundle.Identifier) {
 		guard let operation = self.operation(for: identifier) else { return }
@@ -100,6 +109,7 @@ class UpdateQueue: OperationQueue, @unchecked Sendable {
 			self.observers[identifier]?.forEach { (key: NSObject, handler: UpdateQueue.ObserverHandler) in
 				handler(state)
 			}
+			NotificationCenter.default.post(name: Self.didChangeActiveOperationsNotification, object: self)
 		}
 	}
 	

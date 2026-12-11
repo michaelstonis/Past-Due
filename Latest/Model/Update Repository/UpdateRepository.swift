@@ -35,7 +35,7 @@ class UpdateRepository {
 	
 	/// Creates a repository from the given entries without fetching anything. Used for testing.
 	init(entries: [Entry]) {
-		let validEntries = entries.filter { !$0.names.isEmpty && $0.hasConcreteVersion }
+		let validEntries = entries.filter { (!$0.names.isEmpty || !$0.bundleIdentifiers.isEmpty) && $0.hasConcreteVersion }
 		self.entries = validEntries
 		self.entriesByIdentifier = Self.index(validEntries)
 		self.unsupportedBundleIdentifiers = []
@@ -294,8 +294,8 @@ class UpdateRepository {
 			let entries = try JSONDecoder().decode([FailableDecodable<Entry>].self, from: repositoryData)
 				.compactMap { $0.base }
 		
-			// Filter out any entries without application name or concrete version (e.g. `version :latest`)
-			parsedEntries = entries.filter { !$0.names.isEmpty && $0.hasConcreteVersion }
+			// Filter out any entries without application name or bundle identifier, or without concrete version (e.g. `version :latest`)
+			parsedEntries = entries.filter { (!$0.names.isEmpty || !$0.bundleIdentifiers.isEmpty) && $0.hasConcreteVersion }
 		} catch {
 			parsedEntries = []
 		}

@@ -52,6 +52,17 @@ class HomebrewUpdateOperation: UpdateOperation, @unchecked Sendable {
 			case .nix: return settings.includeNixUpdates
 			}
 		}
+		
+		func isCounted(in settings: AppListSettings = .shared) -> Bool {
+			switch self {
+			case .cask, .formula: return settings.countHomebrewUpdates
+			case .npmGlobal: return settings.countNPMUpdates
+			case .uvTool: return settings.countUVUpdates
+			case .cargo: return settings.countCargoUpdates
+			case .macports: return settings.countMacPortsUpdates
+			case .nix: return settings.countNixUpdates
+			}
+		}
 	}
 	
 	/// Parses a `homebrewFormulaToken` string (which may be prefixed with `"macports:"`, `"nix:"`, `"cargo:"`, `"uv:"`, or `"npm:"`)
@@ -759,26 +770,76 @@ class HomebrewUpdateOperation: UpdateOperation, @unchecked Sendable {
 			return
 		}
 		
-		progressState = .installing
+		let (_, cleanName) = Self.parsePackageToken(packageToken)
+		let commandString = Self.upgradeCommandString(forToken: packageToken, kind: packageKind)
+		let targetAppID = self.appIdentifier
+		UpdateTerminalLog.shared.beginCommand(for: targetAppID, appName: cleanName, command: commandString)
+		
+		progressState = .initializing
 		let process = Process()
 		process.executableURL = executable
 		process.arguments = arguments
 		process.environment = Self.buildCLIEnvironment()
 		
-		let pipe = Pipe()
-		process.standardOutput = pipe
-		process.standardError = pipe
+		let outPipe = Pipe()
+		let errPipe = Pipe()
+		process.standardOutput = outPipe
+		process.standardError = errPipe
 		self.process = process
+		
+		let outputLock = NSLock()
+		var combinedOutput = ""
+		
+		let handleChunk: (Data, Bool) -> Void = { [weak self] data, isError in
+			guard !data.isEmpty else { return }
+			let chunk = String(decoding: data, as: UTF8.self)
+			outputLock.lock()
+			combinedOutput.append(chunk)
+			outputLock.unlock()
+			
+			UpdateTerminalLog.shared.appendOutput(chunk, for: targetAppID, isError: isError)
+			if let self, !self.isCancelled, let inferred = UpdateTerminalLog.inferProgressState(from: chunk) {
+				self.progressState = inferred
+			}
+		}
+		
+		outPipe.fileHandleForReading.readabilityHandler = { handle in
+			let data = handle.availableData
+			if data.isEmpty {
+				handle.readabilityHandler = nil
+				return
+			}
+			handleChunk(data, false)
+		}
+		errPipe.fileHandleForReading.readabilityHandler = { handle in
+			let data = handle.availableData
+			if data.isEmpty {
+				handle.readabilityHandler = nil
+				return
+			}
+			handleChunk(data, true)
+		}
 		
 		do {
 			try process.run()
 		} catch {
+			outPipe.fileHandleForReading.readabilityHandler = nil
+			errPipe.fileHandleForReading.readabilityHandler = nil
+			UpdateTerminalLog.shared.appendOutput("\(error.localizedDescription)\n", for: targetAppID, isError: true)
+			UpdateTerminalLog.shared.endCommand(for: targetAppID, appName: cleanName, exitCode: -1, cancelled: isCancelled)
 			finish(with: error)
 			return
 		}
 		
-		let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
 		process.waitUntilExit()
+		outPipe.fileHandleForReading.readabilityHandler = nil
+		errPipe.fileHandleForReading.readabilityHandler = nil
+		
+		// Drain any remaining buffered bytes after process exit
+		handleChunk(outPipe.fileHandleForReading.readDataToEndOfFile(), false)
+		handleChunk(errPipe.fileHandleForReading.readDataToEndOfFile(), true)
+		
+		UpdateTerminalLog.shared.endCommand(for: targetAppID, appName: cleanName, exitCode: process.terminationStatus, cancelled: isCancelled)
 		
 		if isCancelled || process.terminationStatus == 0 {
 			finish()
@@ -788,7 +849,10 @@ class HomebrewUpdateOperation: UpdateOperation, @unchecked Sendable {
 				}
 			}
 		} else {
-			finish(with: LatestError.custom(title: NSLocalizedString("HomebrewUpdateFailedError", value: "Homebrew could not update this app", comment: "Error title when updating an app through Homebrew failed."), description: String(output.suffix(600))))
+			outputLock.lock()
+			let trailingOutput = String(combinedOutput.suffix(600))
+			outputLock.unlock()
+			finish(with: LatestError.custom(title: NSLocalizedString("HomebrewUpdateFailedError", value: "Homebrew could not update this app", comment: "Error title when updating an app through Homebrew failed."), description: trailingOutput))
 		}
 	}
 	

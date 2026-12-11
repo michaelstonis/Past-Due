@@ -48,12 +48,13 @@ enum BundleCollector {
 	/// Returns a bundle representation for the app at the given url, without Spotlight Metadata.
 	static func bundle(forAppAt url: URL) -> App.Bundle? {
 		guard let appBundle = Bundle(url: url),
-			  let buildNumber = appBundle.uncachedBundleVersion,
-			  let identifier = appBundle.bundleIdentifier,
-			  let versionNumber = appBundle.versionNumber,
-			  let appName = appBundle.bundleName else {
+			  let identifier = appBundle.bundleIdentifier else {
 			return nil
 		}
+		
+		let buildNumber = appBundle.uncachedBundleVersion
+		let versionNumber = appBundle.versionNumber
+		let appName = appBundle.bundleName ?? url.deletingPathExtension().lastPathComponent
 		
 		// Find update source
 		guard let source = UpdateCheckCoordinator.source(forAppAt: url) else {
@@ -65,8 +66,11 @@ enum BundleCollector {
 			return nil
 		}
 		
-		// Build version. Skip bundle if no version is provided.
-		let version = Version(versionNumber: VersionParser.parse(versionNumber: versionNumber), buildNumber: VersionParser.parse(buildNumber: buildNumber))
+		// Build version. Skip bundle if neither short version nor build number is provided.
+		let version = Version(
+			versionNumber: versionNumber.flatMap { VersionParser.parse(versionNumber: $0) },
+			buildNumber: buildNumber.flatMap { VersionParser.parse(buildNumber: $0) }
+		)
 		guard !version.isEmpty else {
 			return nil
 		}
@@ -92,7 +96,13 @@ fileprivate extension Bundle {
 	
 	/// Returns the bundle name when working without Spotlight.
 	var bundleName: String? {
-		return infoDictionary?["CFBundleName"] as? String
+		if let name = infoDictionary?["CFBundleName"] as? String, !name.isEmpty {
+			return name
+		}
+		if let displayName = infoDictionary?["CFBundleDisplayName"] as? String, !displayName.isEmpty {
+			return displayName
+		}
+		return nil
 	}
 	
 	/// Returns the short version string when working without Spotlight.

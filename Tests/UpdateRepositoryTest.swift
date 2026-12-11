@@ -310,4 +310,150 @@ final class UpdateRepositoryTest: XCTestCase {
 		XCTAssertFalse(App.Bundle.isSetappAppURL(URL(fileURLWithPath: "/Applications/Setapp.app")))
 		XCTAssertFalse(App.Bundle.isSetappAppURL(URL(fileURLWithPath: "/Applications/Safari.app")))
 	}
+	
+	func testBundleCollectorSupportsMissingCFBundleVersionAndMissingCFBundleName() throws {
+		let fm = FileManager.default
+		let tempDir = fm.temporaryDirectory.appendingPathComponent("PastDueBundleTest-\(UUID().uuidString)", isDirectory: true)
+		defer { try? fm.removeItem(at: tempDir) }
+		
+		// 1. App like GitKraken: has CFBundleShortVersionString, omits CFBundleVersion
+		let gitKrakenApp = tempDir.appendingPathComponent("GitKraken.app", isDirectory: true)
+		let gkContents = gitKrakenApp.appendingPathComponent("Contents", isDirectory: true)
+		try fm.createDirectory(at: gkContents, withIntermediateDirectories: true)
+		let gkPlist: [String: Any] = [
+			"CFBundleIdentifier": "com.axosoft.gitkraken",
+			"CFBundleName": "GitKraken",
+			"CFBundleShortVersionString": "12.7.1"
+		]
+		let gkData = try PropertyListSerialization.data(fromPropertyList: gkPlist, format: .xml, options: 0)
+		try gkData.write(to: gkContents.appendingPathComponent("Info.plist"))
+		
+		let collectedGK = BundleCollector.bundle(forAppAt: gitKrakenApp)
+		XCTAssertNotNil(collectedGK, "Apps omitting CFBundleVersion (like GitKraken) must still be collected")
+		XCTAssertEqual(collectedGK?.name, "GitKraken")
+		XCTAssertEqual(collectedGK?.version.versionNumber, "12.7.1")
+		
+		// 2. App like Moonlight / REAPER: omits CFBundleName, falls back to CFBundleDisplayName or filename
+		let reaperApp = tempDir.appendingPathComponent("REAPER.app", isDirectory: true)
+		let reaperContents = reaperApp.appendingPathComponent("Contents", isDirectory: true)
+		try fm.createDirectory(at: reaperContents, withIntermediateDirectories: true)
+		let reaperPlist: [String: Any] = [
+			"CFBundleIdentifier": "com.cockos.reaper",
+			"CFBundleShortVersionString": "7.86.0"
+		]
+		let reaperData = try PropertyListSerialization.data(fromPropertyList: reaperPlist, format: .xml, options: 0)
+		try reaperData.write(to: reaperContents.appendingPathComponent("Info.plist"))
+		
+		let collectedReaper = BundleCollector.bundle(forAppAt: reaperApp)
+		XCTAssertNotNil(collectedReaper, "Apps omitting CFBundleName must fall back to filename")
+		XCTAssertEqual(collectedReaper?.name, "REAPER")
+		XCTAssertEqual(collectedReaper?.version.versionNumber, "7.86.0")
+	}
+	
+	func testPkgBasedCaskWithoutAppArtifactMatchesByBundleIdentifier() {
+		let pkgCaskJSON = """
+		[
+			{
+				"token": "elgato-stream-deck",
+				"name": ["Elgato Stream Deck"],
+				"version": "8.0.0.24582",
+				"depends_on": {},
+				"artifacts": [
+					{"uninstall": [{"quit": "com.elgato.StreamDeck"}]},
+					{"zap": [{"trash": ["~/Library/Preferences/com.elgato.StreamDeck.plist"]}]}
+				]
+			}
+		]
+		"""
+		let entries = (try? JSONDecoder().decode([FailableDecodable<UpdateRepository.Entry>].self, from: Data(pkgCaskJSON.utf8)).compactMap { $0.base }) ?? []
+		let repo = UpdateRepository(entries: entries)
+		let matched = repo.entry(for: bundle("Elgato Stream Deck.app", id: "com.elgato.StreamDeck"))
+		XCTAssertEqual(matched?.token, "elgato-stream-deck")
+	}
+	
+	func testPerProviderUpdateCountSettings() {
+		let npmBundle = App.Bundle(
+			version: Version(versionNumber: "1.0.0", buildNumber: nil),
+			name: "typescript",
+			bundleIdentifier: "com.npmjs.global.typescript",
+			fileURL: URL(fileURLWithPath: "/opt/homebrew/lib/node_modules/typescript"),
+			source: .homebrew,
+			homebrewFormulaToken: "npm:typescript"
+		)
+		let npmUpdate = App.Update(app: npmBundle, remoteVersion: Version(versionNumber: "2.0.0", buildNumber: nil), minimumOSVersion: nil, source: .homebrew, date: nil, releaseNotes: nil, updateAction: .builtIn(block: { _ in }))
+		let npmApp = App(bundle: npmBundle, update: .success(npmUpdate), isIgnored: false)
+		
+		let prevInclude = AppListSettings.shared.includeNPMUpdates
+		let prevCount = AppListSettings.shared.countNPMUpdates
+		defer {
+			AppListSettings.shared.includeNPMUpdates = prevInclude
+			AppListSettings.shared.countNPMUpdates = prevCount
+		}
+		
+		AppListSettings.shared.includeNPMUpdates = true
+		AppListSettings.shared.countNPMUpdates = false
+		XCTAssertFalse(npmApp.isCountedInAppBadge)
+		let uncountedSnapshot = AppListSnapshot(withApps: [npmApp], filterQuery: nil)
+		XCTAssertEqual(uncountedSnapshot.homebrewEntries.count, 2, "Package should still be visible in the sidebar when count is disabled")
+		XCTAssertEqual(uncountedSnapshot.homebrewAvailableUpdateCount, 0, "Uncounted provider updates must not be included in badge count")
+		
+		AppListSettings.shared.countNPMUpdates = true
+		XCTAssertTrue(npmApp.isCountedInAppBadge)
+		let countedSnapshot = AppListSnapshot(withApps: [npmApp], filterQuery: nil)
+		XCTAssertEqual(countedSnapshot.homebrewAvailableUpdateCount, 1)
+	}
+	
+	func testProgressStateStatusTextAndTerminalLogSanitization() {
+		// Downloading with unknown totalSize must not divide by zero
+		let unknownDownload = UpdateOperation.ProgressState.downloading(loadedSize: 0, totalSize: 0)
+		XCTAssertNil(unknownDownload.progressFraction)
+		XCTAssertEqual(unknownDownload.shortStatusText, "Downloading…")
+		XCTAssertTrue(unknownDownload.isActive)
+		
+		// Downloading with known size computes percentage and fraction
+		let halfDownload = UpdateOperation.ProgressState.downloading(loadedSize: 5_000_000, totalSize: 10_000_000)
+		XCTAssertEqual(halfDownload.shortStatusText, "Downloading 50%")
+		XCTAssertEqual(halfDownload.progressFraction ?? -1, 0.375, accuracy: 0.001)
+		
+		// ANSI escape sequences and carriage-return progress overwrites are sanitized cleanly
+		let ansiRaw = "\u{001B}[32m==> Downloading https://example.com/app.dmg\u{001B}[0m\n### 10%\r###### 50%\r########## 100%\n"
+		let cleaned = UpdateTerminalLog.sanitizeTerminalOutput(ansiRaw)
+		XCTAssertEqual(cleaned, "==> Downloading https://example.com/app.dmg\n########## 100%\n")
+		
+		// Phase inference from CLI output
+		if case .downloading = UpdateTerminalLog.inferProgressState(from: "==> Downloading https://example.com/foo.tar.gz") {
+			// expected
+		} else {
+			XCTFail("Expected .downloading phase for Downloading output")
+		}
+		if case .extracting = UpdateTerminalLog.inferProgressState(from: "==> Pouring jq--1.7.1.arm64_sequoia.bottle.tar.gz") {
+			// expected
+		} else {
+			XCTFail("Expected .extracting phase for Pouring output")
+		}
+		if case .installing = UpdateTerminalLog.inferProgressState(from: "==> Installing Cask gitkraken") {
+			// expected
+		} else {
+			XCTFail("Expected .installing phase for Installing output")
+		}
+		
+		// Terminal logs are isolated per app/package identifier and do not carry over between packages
+		let log = UpdateTerminalLog()
+		let pkgA = App.Bundle(version: Version(versionNumber: "1.0", buildNumber: nil), name: "jq", bundleIdentifier: "sh.brew.formula.jq", fileURL: URL(fileURLWithPath: "/opt/homebrew/Cellar/jq"), source: .homebrew).identifier
+		let pkgB = App.Bundle(version: Version(versionNumber: "1.0", buildNumber: nil), name: "typescript", bundleIdentifier: "com.npmjs.global.typescript", fileURL: URL(fileURLWithPath: "/opt/homebrew/lib/node_modules/typescript"), source: .homebrew).identifier
+		
+		log.beginCommand(for: pkgA, appName: "jq", command: "brew upgrade --formula jq")
+		log.appendOutput("==> Pouring jq\n", for: pkgA)
+		log.beginCommand(for: pkgB, appName: "typescript", command: "npm update -g typescript")
+		log.appendOutput("changed 1 package\n", for: pkgB)
+		
+		XCTAssertTrue(log.plainText(for: pkgA).contains("Pouring jq"))
+		XCTAssertFalse(log.plainText(for: pkgA).contains("changed 1 package"))
+		XCTAssertTrue(log.plainText(for: pkgB).contains("changed 1 package"))
+		XCTAssertFalse(log.plainText(for: pkgB).contains("Pouring jq"))
+		
+		log.clear(for: pkgA)
+		XCTAssertFalse(log.hasEntries(for: pkgA))
+		XCTAssertTrue(log.hasEntries(for: pkgB))
+	}
 }
