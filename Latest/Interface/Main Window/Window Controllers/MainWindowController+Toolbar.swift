@@ -22,6 +22,8 @@ extension MainWindowController: NSToolbarDelegate {
 		
 		// Items sit in sidebar
 		items.append(.sidebarTrackingSeparator)
+		items.append(.flexibleSpace)
+		items.append(.toggleTerminalActionItem)
 		
 		return items
 	}
@@ -47,6 +49,10 @@ extension MainWindowController: NSToolbarDelegate {
 			item.image = NSImage(named: "custom.arrow.down.square.stack")
 			item.toolTip = NSLocalizedString("UpdateAllToolbarItemToolTip", comment: "Tool tip of a toolbar button that performs updates for all apps with update available")
 			item.action = #selector(updateAll(_:))
+		case .toggleTerminalActionItem:
+			item.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: "Update Terminal")
+			item.toolTip = NSLocalizedString("ToggleTerminalToolbarItemToolTip", value: "Show or hide the Update Terminal", comment: "Tool tip of toolbar button that toggles the docked CLI update terminal")
+			item.action = #selector(toggleUpdateTerminal(_:))
 		default:
 			return nil
 		}
@@ -65,4 +71,7 @@ private extension NSToolbarItem.Identifier {
 	
 	/// Action for updating all apps.
 	static let updateAllActionItem = NSToolbarItem.Identifier("latest.updateAllActionItem")
+	
+	/// Action for toggling the docked Update Terminal pane.
+	static let toggleTerminalActionItem = NSToolbarItem.Identifier("latest.toggleTerminalActionItem")
 }

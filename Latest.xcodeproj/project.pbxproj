@@ -46,6 +46,7 @@
 		50737559278B0A7400F371D8 /* AppListSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50737558278B0A7400F371D8 /* AppListSettings.swift */; };
 		508323E3257824AA000BBA13 /* DisplayLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 508323E0257824A9000BBA13 /* DisplayLink.swift */; };
 		508323E4257824AA000BBA13 /* UpdateButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 508323E1257824A9000BBA13 /* UpdateButton.swift */; };
+		A1B2C3D42600000200000002 /* UpdateTerminalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42600000200000001 /* UpdateTerminalView.swift */; };
 		508323E5257824AA000BBA13 /* UpdateButtonCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 508323E2257824AA000BBA13 /* UpdateButtonCell.swift */; };
 		5083BD322F2EA93F00D087C7 /* AppStoreUpdateSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5083BD312F2EA93F00D087C7 /* AppStoreUpdateSettings.swift */; };
 		508605292E78B077009235D2 /* App.icon in Resources */ = {isa = PBXBuildFile; fileRef = 508605282E78B077009235D2 /* App.icon */; };
@@ -91,6 +92,7 @@
 		50FEB87F2B1BE67F006FB75D /* VersionSanitizationTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FEB87E2B1BE67E006FB75D /* VersionSanitizationTest.swift */; };
 		50FEB8812B1D2402006FB75D /* ExcludedAppIdentifiers.plist in Resources */ = {isa = PBXBuildFile; fileRef = 50FEB8802B1D2402006FB75D /* ExcludedAppIdentifiers.plist */; };
 		50FEB8832B1D2402006FB75D /* HomebrewUpdateOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FEB8822B1D2402006FB75D /* HomebrewUpdateOperation.swift */; };
+		A1B2C3D42600000100000002 /* UpdateTerminalLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42600000100000001 /* UpdateTerminalLog.swift */; };
 		50FEB8852B1D2402006FB75D /* UpdateRepositoryTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FEB8842B1D2402006FB75D /* UpdateRepositoryTest.swift */; };
 		50FEB8872B1D2402006FB75D /* HomebrewUpdateOperationTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FEB8862B1D2402006FB75D /* HomebrewUpdateOperationTest.swift */; };
 		50FEB8892B1D2402006FB75D /* AppDataStoreLifecycleTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FEB8882B1D2402006FB75D /* AppDataStoreLifecycleTest.swift */; };
@@ -265,6 +267,7 @@
 		507AEF07284E0F1D00A5CCBC /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
 		508323E0257824A9000BBA13 /* DisplayLink.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DisplayLink.swift; sourceTree = "<group>"; };
 		508323E1257824A9000BBA13 /* UpdateButton.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UpdateButton.swift; sourceTree = "<group>"; };
+		A1B2C3D42600000200000001 /* UpdateTerminalView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UpdateTerminalView.swift; sourceTree = "<group>"; };
 		508323E2257824AA000BBA13 /* UpdateButtonCell.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UpdateButtonCell.swift; sourceTree = "<group>"; };
 		5083BD312F2EA93F00D087C7 /* AppStoreUpdateSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreUpdateSettings.swift; sourceTree = "<group>"; };
 		508605282E78B077009235D2 /* App.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = App.icon; sourceTree = "<group>"; };
@@ -401,6 +404,7 @@
 		50FEB87E2B1BE67E006FB75D /* VersionSanitizationTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VersionSanitizationTest.swift; sourceTree = "<group>"; };
 		50FEB8802B1D2402006FB75D /* ExcludedAppIdentifiers.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = ExcludedAppIdentifiers.plist; sourceTree = "<group>"; };
 		50FEB8822B1D2402006FB75D /* HomebrewUpdateOperation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomebrewUpdateOperation.swift; sourceTree = "<group>"; };
+		A1B2C3D42600000100000001 /* UpdateTerminalLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateTerminalLog.swift; sourceTree = "<group>"; };
 		50FEB8842B1D2402006FB75D /* UpdateRepositoryTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateRepositoryTest.swift; sourceTree = "<group>"; };
 		50FEB8862B1D2402006FB75D /* HomebrewUpdateOperationTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomebrewUpdateOperationTest.swift; sourceTree = "<group>"; };
 		50FEB8882B1D2402006FB75D /* AppDataStoreLifecycleTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDataStoreLifecycleTest.swift; sourceTree = "<group>"; };
@@ -519,6 +523,7 @@
 				5050723B2F1048FA00AD60A8 /* App Store */,
 				503A5C072F12EB4000471DAA /* Sparkle */,
 				50FEB8822B1D2402006FB75D /* HomebrewUpdateOperation.swift */,
+				A1B2C3D42600000100000001 /* UpdateTerminalLog.swift */,
 				5039DE8622CA39C60088B39B /* UpdateOperation.swift */,
 			);
 			path = Updater;
@@ -645,6 +650,7 @@
 			isa = PBXGroup;
 			children = (
 				508323E1257824A9000BBA13 /* UpdateButton.swift */,
+				A1B2C3D42600000200000001 /* UpdateTerminalView.swift */,
 				508323E2257824AA000BBA13 /* UpdateButtonCell.swift */,
 			);
 			path = Views;
@@ -1130,6 +1136,7 @@
 				50737559278B0A7400F371D8 /* AppListSettings.swift in Sources */,
 				509512361FF36388003D2D7F /* MainWindowController.swift in Sources */,
 				508323E4257824AA000BBA13 /* UpdateButton.swift in Sources */,
+				A1B2C3D42600000200000002 /* UpdateTerminalView.swift in Sources */,
 				50BEF14C2AC2CB110052C417 /* WebContentLoader.swift in Sources */,
 				50BEF14E2AC972B40052C417 /* UpdateRepository.swift in Sources */,
 				50B5A50421246E2500E96AEC /* UpdateGroupRowView.swift in Sources */,
@@ -1188,6 +1195,7 @@
 				50A8D2B327D2B063004DBA05 /* ReleaseNotesProvider.swift in Sources */,
 				509C4ABC2AD1FFCC00E9C2E1 /* FailableDecodable.swift in Sources */,
 				50FEB8832B1D2402006FB75D /* HomebrewUpdateOperation.swift in Sources */,
+				A1B2C3D42600000100000002 /* UpdateTerminalLog.swift in Sources */,
 				50FEB88F2B1D2402006FB75D /* BackgroundCheckSettings.swift in Sources */,
 				50FEB8912B1D2402006FB75D /* UpdateNotificationPlanner.swift in Sources */,
 				50FEB8932B1D2402006FB75D /* BackgroundUpdateScheduler.swift in Sources */,

@@ -109,12 +109,64 @@ class ReleaseNotesViewController: NSViewController {
 	@IBOutlet private weak var supportStateButton: NSButton!
 	
 	private let releaseNotesProvider = ReleaseNotesProvider()
+	
+	private static let terminalHeightDefaultsKey = "UpdateTerminalHeightKey"
+	
+	/// Thin horizontal progress bar docked along the bottom edge of `appInfoBackgroundView` while the selected app updates.
+	private lazy var headerProgressBar: NSProgressIndicator = {
+		let bar = NSProgressIndicator()
+		bar.style = .bar
+		bar.controlSize = .small
+		bar.minValue = 0
+		bar.maxValue = 1
+		bar.isDisplayedWhenStopped = false
+		bar.isHidden = true
+		bar.translatesAutoresizingMaskIntoConstraints = false
+		return bar
+	}()
+	
+	/// Docked bottom terminal console for live CLI package update output.
+	private let terminalView = UpdateTerminalView()
+	private var terminalHeightConstraint: NSLayoutConstraint?
+	private var terminalDragStartHeight: CGFloat = 0
+	private var savedTerminalHeight: CGFloat = {
+		let saved = UserDefaults.standard.double(forKey: "UpdateTerminalHeightKey")
+		return saved >= 120 ? CGFloat(saved) : 210
+	}()
+	
+	/// Whether the docked Update Terminal pane is currently expanded.
+	private(set) var isTerminalVisible: Bool = false
+	
+	/// Whether the user explicitly opened the terminal (so it stays open even on apps with no output).
+	private var terminalManuallyPinned: Bool = false
     
 	/// The app currently presented
 	private(set) var app: App? {
+		willSet {
+			if let previousApp = self.app {
+				UpdateQueue.shared.removeObserver(self, for: previousApp.identifier)
+			}
+		}
 		didSet {
 			// Forward app
 			self.updateButton.app = self.app
+			self.terminalView.setApp(self.app)
+			if let currentApp = self.app {
+				UpdateQueue.shared.addObserver(self, to: currentApp.identifier) { [weak self] state in
+					self?.applyUpdateProgress(state)
+				}
+				let hasLog = UpdateTerminalLog.shared.hasEntries(for: currentApp.identifier) || UpdateTerminalLog.shared.isRunning(for: currentApp.identifier)
+				if hasLog {
+					self.setTerminalVisible(true, animated: false)
+				} else if !self.terminalManuallyPinned {
+					self.setTerminalVisible(false, animated: false)
+				}
+			} else {
+				self.applyUpdateProgress(.none)
+				if !self.terminalManuallyPinned {
+					self.setTerminalVisible(false, animated: false)
+				}
+			}
 		}
 	}
     
@@ -122,6 +174,19 @@ class ReleaseNotesViewController: NSViewController {
     private var content: ReleaseNotesContent?
 
     // MARK: - View Lifecycle
+	
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		setupHeaderProgressBar()
+		setupDockedTerminal()
+	}
+	
+	deinit {
+		if let currentApp = self.app {
+			UpdateQueue.shared.removeObserver(self, for: currentApp.identifier)
+		}
+		NotificationCenter.default.removeObserver(self)
+	}
     
     override func viewWillAppear() {
         super.viewWillAppear()
@@ -198,12 +263,11 @@ class ReleaseNotesViewController: NSViewController {
 			self.appVersionTextField.stringValue = versionInformation.combined(includeNew: app.updateAvailable)
 		}
 		
-		// Support state
-		self.supportStateButton.isHidden = !(AppListSettings.shared.includeUnsupportedApps || AppListSettings.shared.includeAppsWithLimitedSupport)
-		if !self.supportStateButton.isHidden {
-			self.supportStateButton.title = app.supportState.compactLabel
-			self.supportStateButton.image = app.supportState.statusImage
-		}
+		// Support state (always visible so the user knows how each app is updated)
+		self.supportStateButton.isHidden = false
+		self.supportStateButton.title = app.statusCompactLabel
+		self.supportStateButton.image = app.statusIndicatorImage
+		self.supportStateButton.toolTip = app.statusTooltip
 		
 		// Icon
 		IconCache.shared.icon(for: app) { (image) in
@@ -218,16 +282,149 @@ class ReleaseNotesViewController: NSViewController {
             self.appDateTextField.isHidden = true
         }
 		
-		// Update Action
-		if app.updateAvailable, let name = app.externalUpdaterName {
-			externalUpdateLabel.stringValue = String(format: NSLocalizedString("ExternalUpdateActionWithAppName", comment: "An explanatory text indicating where the update will be performed. The placeholder will be filled with the name of the external updater (App Store, App Name). The text will appear below the Update button, so that it reads: \"Update in XY\""), name)
-		} else {
-			externalUpdateLabel.stringValue = ""
-		}
-        
+		// Update Action & Live Progress
+		self.applyUpdateProgress(UpdateQueue.shared.state(for: app.identifier))
         
         self.updateInsets()
     }
+	
+	private func setupHeaderProgressBar() {
+		guard let header = self.appInfoBackgroundView else { return }
+		header.addSubview(headerProgressBar)
+		NSLayoutConstraint.activate([
+			headerProgressBar.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+			headerProgressBar.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+			headerProgressBar.bottomAnchor.constraint(equalTo: header.bottomAnchor),
+			headerProgressBar.heightAnchor.constraint(equalToConstant: 4)
+		])
+	}
+	
+	private func applyUpdateProgress(_ state: UpdateOperation.ProgressState) {
+		guard isViewLoaded else { return }
+		if state.isActive, let text = state.statusText {
+			externalUpdateLabel.stringValue = text
+			externalUpdateLabel.textColor = .controlAccentColor
+			headerProgressBar.isHidden = false
+			if let fraction = state.progressFraction {
+				headerProgressBar.isIndeterminate = false
+				headerProgressBar.doubleValue = fraction
+				headerProgressBar.stopAnimation(nil)
+			} else {
+				headerProgressBar.isIndeterminate = true
+				headerProgressBar.startAnimation(nil)
+			}
+		} else if case .error = state {
+			externalUpdateLabel.stringValue = NSLocalizedString("UpdateFailedClickDetails", value: "Update failed — click warning icon for details", comment: "Status message below update button when an update fails.")
+			externalUpdateLabel.textColor = .systemRed
+			headerProgressBar.stopAnimation(nil)
+			headerProgressBar.isHidden = true
+		} else {
+			headerProgressBar.stopAnimation(nil)
+			headerProgressBar.isHidden = true
+			externalUpdateLabel.textColor = .secondaryLabelColor
+			if let app = self.app, app.updateAvailable, let name = app.externalUpdaterName {
+				externalUpdateLabel.stringValue = String(format: NSLocalizedString("ExternalUpdateActionWithAppName", comment: "An explanatory text indicating where the update will be performed. The placeholder will be filled with the name of the external updater (App Store, App Name). The text will appear below the Update button, so that it reads: \"Update in XY\""), name)
+			} else {
+				externalUpdateLabel.stringValue = ""
+			}
+		}
+	}
+	
+	// MARK: - Docked Update Terminal
+	
+	private func setupDockedTerminal() {
+		terminalView.isHidden = true
+		terminalView.onDragBegan = { [weak self] in
+			guard let self else { return }
+			self.terminalDragStartHeight = self.terminalView.frame.height
+		}
+		terminalView.onDragDelta = { [weak self] deltaY in
+			self?.handleTerminalDrag(deltaY: deltaY)
+		}
+		terminalView.onCloseRequested = { [weak self] in
+			self?.terminalManuallyPinned = false
+			self?.setTerminalVisible(false, animated: true)
+		}
+		self.view.addSubview(terminalView)
+		
+		let heightConstraint = terminalView.heightAnchor.constraint(equalToConstant: 0)
+		self.terminalHeightConstraint = heightConstraint
+		
+		NSLayoutConstraint.activate([
+			terminalView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+			terminalView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+			terminalView.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+			heightConstraint
+		])
+		
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(handleTerminalCommandStarted(_:)),
+			name: UpdateTerminalLog.didStartCommandNotification,
+			object: UpdateTerminalLog.shared
+		)
+	}
+	
+	@objc private func handleTerminalCommandStarted(_ notification: Notification) {
+		guard let startedID = notification.userInfo?["appIdentifier"] as? App.Bundle.Identifier,
+			  startedID == self.app?.identifier else {
+			return
+		}
+		if !isTerminalVisible {
+			setTerminalVisible(true, animated: true)
+		}
+	}
+	
+	func toggleTerminal() {
+		let nextVisible = !isTerminalVisible
+		terminalManuallyPinned = nextVisible
+		setTerminalVisible(nextVisible, animated: true)
+	}
+	
+	func setTerminalVisible(_ visible: Bool, animated: Bool) {
+		guard isViewLoaded else { return }
+		isTerminalVisible = visible
+		let targetHeight: CGFloat
+		if visible {
+			terminalView.isHidden = false
+			let maxAllowed = max(140, self.view.bounds.height - 180)
+			targetHeight = min(max(savedTerminalHeight, 120), maxAllowed)
+		} else {
+			targetHeight = 0
+		}
+		
+		if animated {
+			NSAnimationContext.runAnimationGroup({ context in
+				context.duration = 0.2
+				context.allowsImplicitAnimation = true
+				self.terminalHeightConstraint?.constant = targetHeight
+				self.view.layoutSubtreeIfNeeded()
+			}, completionHandler: { [weak self] in
+				guard let self else { return }
+				if !self.isTerminalVisible {
+					self.terminalView.isHidden = true
+				}
+			})
+		} else {
+			terminalHeightConstraint?.constant = targetHeight
+			terminalView.isHidden = !visible
+			view.layoutSubtreeIfNeeded()
+		}
+	}
+	
+	private func handleTerminalDrag(deltaY: CGFloat) {
+		let proposed = terminalDragStartHeight + deltaY
+		if proposed < 75 {
+			setTerminalVisible(false, animated: false)
+			return
+		}
+		let maxAllowed = max(140, self.view.bounds.height - 160)
+		let clamped = min(max(proposed, 110), maxAllowed)
+		savedTerminalHeight = clamped
+		UserDefaults.standard.set(Double(clamped), forKey: Self.terminalHeightDefaultsKey)
+		terminalHeightConstraint?.constant = clamped
+		view.layoutSubtreeIfNeeded()
+	}
 	
 	private func setEmptyState() {
 		self.app = nil
@@ -261,7 +458,7 @@ class ReleaseNotesViewController: NSViewController {
         var constraints = [NSLayoutConstraint]()
         
         constraints.append(topAnchor.constraint(equalTo: view.topAnchor, constant: 0))
-        constraints.append(self.view.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: 0))
+        constraints.append(terminalView.topAnchor.constraint(equalTo: view.bottomAnchor, constant: 0))
         constraints.append(self.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0))
         constraints.append(self.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0))
         

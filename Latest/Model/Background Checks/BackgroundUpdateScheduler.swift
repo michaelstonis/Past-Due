@@ -134,9 +134,8 @@ final class BackgroundUpdateScheduler: NSObject, Observer {
 	/// The updates currently available, matching what the update list shows.
 	private var availableEntries: [UpdateNotificationPlanner.Entry] {
 		let includeLimitedSupport = AppListSettings.shared.includeAppsWithLimitedSupport
-		let includeHomebrew = AppListSettings.shared.includeHomebrewUpdates
 		return UpdateCheckCoordinator.shared.appProvider
-			.availableUpdates(where: { (includeLimitedSupport || $0.usesBuiltInUpdater) && (includeHomebrew || !$0.isManagedByHomebrew) })
+			.availableUpdates(where: { (includeLimitedSupport || $0.usesBuiltInUpdater) && $0.isCountedInAppBadge })
 			.map { app in
 				let version = app.remoteVersion.map { "\($0.versionNumber ?? "")-\($0.buildNumber ?? "")" } ?? ""
 				return UpdateNotificationPlanner.Entry(bundleIdentifier: app.bundleIdentifier, name: app.name, version: version)

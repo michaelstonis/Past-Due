@@ -108,6 +108,12 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 		self.setupHomebrewSectionView()
 		
 		AppListSettings.shared.add(self, handler: self.updateSnapshot)
+		NotificationCenter.default.addObserver(
+			self,
+			selector: #selector(updateQueueDidChange(_:)),
+			name: UpdateQueue.didChangeActiveOperationsNotification,
+			object: nil
+		)
         
 		UpdateCheckCoordinator.shared.appProvider.addObserver(self) { [weak self] newValue in
 			guard let self else { return }
@@ -144,6 +150,11 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 	
 	deinit {
 		AppListSettings.shared.remove(self)
+		NotificationCenter.default.removeObserver(self)
+	}
+	
+	@objc private func updateQueueDidChange(_ notification: Notification) {
+		self.updateTitleAndBatch()
 	}
     
     
@@ -623,7 +634,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
     private func updateTitleAndBatch() {
 		let showExternalUpdates = AppListSettings.shared.includeAppsWithLimitedSupport
 		let count = UpdateCheckCoordinator.shared.appProvider.countOfAvailableUpdates(where: {
-			(showExternalUpdates || $0.usesBuiltInUpdater) && (!$0.isManagedByHomebrew || $0.isPackageSourceEnabled)
+			(showExternalUpdates || $0.usesBuiltInUpdater) && $0.isCountedInAppBadge
 		})
 		let statusText: String
 		
@@ -634,7 +645,13 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 		statusText = String.localizedStringWithFormat(format, count)
         
 		self.scrubber?.reloadData()
-		self.view.window?.subtitle = statusText
+		let activeUpdates = UpdateQueue.shared.activeOperationCount
+		if activeUpdates > 0 {
+			let activeLabel = activeUpdates == 1 ? "Updating 1 item…" : "Updating \(activeUpdates) items…"
+			self.view.window?.subtitle = "\(activeLabel) · \(statusText)"
+		} else {
+			self.view.window?.subtitle = statusText
+		}
 	}
 	
 	private func ensureSelection() {

@@ -154,6 +154,12 @@ extension App {
 		return kind.isEnabled()
 	}
 	
+	/// Whether updates for this app/package should be counted in the app's displayed update badges (window subtitle, Dock badge, menu bar, notifications).
+	var isCountedInAppBadge: Bool {
+		guard let kind = packageKind else { return true }
+		return kind.isEnabled() && kind.isCounted()
+	}
+	
 	/// The effective support state for this app, distinguishing Caskroom/Formula-managed Homebrew packages (`.full`)
 	/// from external web-downloaded apps that only use Homebrew's catalog for version comparison (`.limited`).
 	var supportState: Source.SupportState {
@@ -162,6 +168,139 @@ extension App {
 			return .full
 		}
 		return .limited
+	}
+	
+	/// A meaningful SF Symbol status image where shape indicates update source/mechanism
+	/// and color consistently indicates update state:
+	/// - Blue: update available & ready to install in-app
+	/// - Orange: update available externally (manual update)
+	/// - Green: up to date
+	/// - Gray: untracked, ignored, or skipped
+	var statusIndicatorImage: NSImage {
+		if isIgnored {
+			return Source.SupportState.symbolImage(named: "eye.slash.circle.fill", tintColor: .secondaryLabelColor)
+		}
+		if isCurrentUpdateSkipped {
+			return Source.SupportState.symbolImage(named: "forward.circle.fill", tintColor: .secondaryLabelColor)
+		}
+		
+		let symbolName: String
+		switch supportState {
+		case .full:
+			if source == .appStore {
+				symbolName = "bag.circle.fill"
+			} else if isManagedByHomebrew {
+				symbolName = "shippingbox.circle.fill"
+			} else {
+				symbolName = "checkmark.circle.fill"
+			}
+		case .limited:
+			symbolName = "arrow.up.forward.circle.fill"
+		case .none:
+			symbolName = "minus.circle.fill"
+		}
+		
+		let tintColor: NSColor
+		switch supportState {
+		case .none:
+			tintColor = .secondaryLabelColor
+		case .limited:
+			tintColor = updateAvailable ? .systemOrange : .systemGreen
+		case .full:
+			tintColor = updateAvailable ? .systemBlue : .systemGreen
+		}
+		
+		return Source.SupportState.symbolImage(named: symbolName, tintColor: tintColor)
+	}
+	
+	/// A concise, source-specific badge label for the detail header.
+	var statusCompactLabel: String {
+		if isIgnored {
+			return NSLocalizedString("IgnoredCompactLabel", value: "Ignored", comment: "Compact status badge for an ignored app.")
+		}
+		if isCurrentUpdateSkipped {
+			return NSLocalizedString("SkippedCompactLabel", value: "Skipped", comment: "Compact status badge when the latest update version is skipped.")
+		}
+		switch supportState {
+		case .full:
+			if source == .appStore {
+				return NSLocalizedString("AppStoreCompactLabel", value: "App Store", comment: "Compact status badge for Mac App Store apps.")
+			}
+			if let kind = packageKind {
+				switch kind {
+				case .cask, .formula: return "Homebrew"
+				case .npmGlobal: return "npm"
+				case .uvTool: return "uv / pipx"
+				case .cargo: return "Cargo"
+				case .macports: return "MacPorts"
+				case .nix: return "Nix"
+				}
+			}
+			return NSLocalizedString("AutoUpdateCompactLabel", value: "In-App Updates", comment: "Compact status badge for apps supporting automatic in-app updates.")
+		case .limited:
+			if bundle.isSetappBundle {
+				return "Setapp"
+			}
+			return NSLocalizedString("ExternalUpdateCompactLabel", value: "External Update", comment: "Compact status badge for apps that track versions but update externally.")
+		case .none:
+			return NSLocalizedString("NotTrackedCompactLabel", value: "Not Tracked", comment: "Compact status badge for unsupported apps.")
+		}
+	}
+	
+	/// Human-readable description of the update source for tooltips and the status info popover.
+	var statusSourceSummary: String {
+		switch supportState {
+		case .full:
+			if source == .appStore {
+				return "Mac App Store"
+			}
+			if let kind = packageKind {
+				return kind.displayLabel
+			}
+			return "Sparkle Update Feed"
+		case .limited:
+			if bundle.isSetappBundle {
+				return "Setapp"
+			}
+			return "Homebrew Cask Catalog"
+		case .none:
+			return "No Update Source Detected"
+		}
+	}
+	
+	/// Multi-line descriptive tooltip explaining both how this app is tracked and its current update state.
+	var statusTooltip: String {
+		var lines = [String]()
+		if isIgnored {
+			lines.append("Ignored — Excluded from update counts.")
+		} else if isCurrentUpdateSkipped, let skipped = skippedVersion?.versionNumber ?? skippedVersion?.buildNumber {
+			lines.append("Version \(skipped) skipped — You will be notified when a newer version arrives.")
+		} else if updateAvailable, let info = localizedVersionInformation {
+			lines.append("Update Available — \(info.combined(includeNew: true))")
+		} else if supported {
+			lines.append("Up to Date")
+		}
+		
+		switch supportState {
+		case .full:
+			if source == .appStore {
+				lines.append("Mac App Store — Updates are downloaded and installed directly.")
+			} else if let kind = packageKind {
+				lines.append("Managed by \(kind.displayLabel) — Past Due can upgrade this package directly in the terminal.")
+			} else {
+				lines.append("Full Support (Sparkle) — Past Due can download and install updates directly.")
+			}
+		case .limited:
+			if bundle.isSetappBundle {
+				lines.append("Setapp — Past Due tracks new versions; updates are installed via Setapp.")
+			} else {
+				let updater = externalUpdaterName ?? name
+				lines.append("External Updates Only (Homebrew Catalog) — Past Due detects new versions, but updates must be installed in \(updater).")
+			}
+		case .none:
+			lines.append("Not Tracked — No Sparkle feed, App Store receipt, or Homebrew cask found for this app.")
+		}
+		return lines.joined(separator: "\n")
 	}
 	
 	/// The date of the app when it was last updated.

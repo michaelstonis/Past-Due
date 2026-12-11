@@ -36,6 +36,94 @@ class UpdateOperation: StatefulOperation, @unchecked Sendable {
 		
 		/// The update is currently being cancelled.
 		case cancelling
+		
+		/// Whether this state represents an actively running or queued update.
+		var isActive: Bool {
+			switch self {
+			case .none, .error:
+				return false
+			case .pending, .initializing, .downloading, .extracting, .installing, .cancelling:
+				return true
+			}
+		}
+		
+		/// Determinate progress fraction in `0...1` when known, or `nil` when indeterminate.
+		var progressFraction: Double? {
+			switch self {
+			case .downloading(let loadedSize, let totalSize):
+				guard totalSize > 0 else { return nil }
+				return min(max(Double(loadedSize) / Double(totalSize), 0), 1) * 0.75
+			case .extracting(let progress):
+				guard progress > 0 else { return nil }
+				return 0.75 + min(max(progress, 0), 1) * 0.25
+			default:
+				return nil
+			}
+		}
+		
+		/// Detailed human-readable progress text suitable for headers and tooltips.
+		var statusText: String? {
+			switch self {
+			case .none:
+				return nil
+			case .pending:
+				return NSLocalizedString("WaitingUpdateStatus", comment: "Update progress state of waiting to start an update")
+			case .initializing:
+				return NSLocalizedString("InitializingUpdateStatus", comment: "Update progress state of initializing an update")
+			case .downloading(let loadedSize, let totalSize):
+				if totalSize > 0 {
+					let byteFormatter = ByteCountFormatter()
+					byteFormatter.countStyle = .file
+					let percent = Int((Double(loadedSize) / Double(totalSize) * 100).rounded())
+					let formatString = NSLocalizedString("DownloadingUpdateStatus", comment: "Update progress state of downloading an update. The first %@ stands for the already downloaded bytes, the second one for the total amount of bytes. One expected output would be 'Downloading 3 MB of 21 MB'")
+					let base = String.localizedStringWithFormat(formatString, byteFormatter.string(fromByteCount: loadedSize), byteFormatter.string(fromByteCount: totalSize))
+					return "\(base) (\(percent)%)"
+				}
+				return NSLocalizedString("DownloadingGenericUpdateStatus", value: "Downloading update…", comment: "Update progress state when downloading without known total byte size.")
+			case .extracting(let progress):
+				if progress > 0 {
+					let percent = Int((min(max(progress, 0), 1) * 100).rounded())
+					return "\(NSLocalizedString("ExtractingUpdateStatus", comment: "Update progress state of extracting the downloaded update")) (\(percent)%)"
+				}
+				return NSLocalizedString("ExtractingUpdateStatus", comment: "Update progress state of extracting the downloaded update")
+			case .installing:
+				return NSLocalizedString("InstallingUpdateStatus", comment: "Update progress state of installing an update")
+			case .error:
+				return NSLocalizedString("FailedUpdateStatus", value: "Update failed", comment: "Short status when an app update fails.")
+			case .cancelling:
+				return NSLocalizedString("CancellingUpdateStatus", comment: "Update progress state of cancelling an update")
+			}
+		}
+		
+		/// Compact progress text suitable for sidebar list cells.
+		var shortStatusText: String? {
+			switch self {
+			case .none:
+				return nil
+			case .pending:
+				return NSLocalizedString("WaitingShortStatus", value: "Waiting…", comment: "Short update progress state when waiting in queue.")
+			case .initializing:
+				return NSLocalizedString("PreparingShortStatus", value: "Preparing…", comment: "Short update progress state when preparing update.")
+			case .downloading(let loadedSize, let totalSize):
+				if totalSize > 0 {
+					let percent = Int((Double(loadedSize) / Double(totalSize) * 100).rounded())
+					return "Downloading \(percent)%"
+				}
+				return "Downloading…"
+			case .extracting(let progress):
+				if progress > 0 {
+					let percent = Int((min(max(progress, 0), 1) * 100).rounded())
+					return "Extracting \(percent)%"
+				}
+				return "Extracting…"
+			case .installing:
+				return "Installing…"
+			case .error:
+				return NSLocalizedString("FailedUpdateStatus", value: "Update failed", comment: "Short status when an app update fails.")
+			case .cancelling:
+				return "Cancelling…"
+			}
+		}
 	}
 	
 	/// The app that is updated by this operation.

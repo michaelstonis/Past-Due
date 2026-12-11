@@ -120,30 +120,68 @@ class AppStoreUpdateOperation: UpdateOperation, @unchecked Sendable {
 	private func performMasUpgrade(using masURL: URL, fallbackError: Error?) {
 		self.progressState = .installing
 		let itemID = self.itemIdentifier
+		let appLabel = self.bundleIdentifier
+		let targetAppID = self.appIdentifier
 		DispatchQueue.global(qos: .userInitiated).async { [weak self] in
 			guard let self, !self.isCancelled else {
 				self?.finish()
 				return
 			}
+			let args = Self.masUpgradeArguments(forItemIdentifier: itemID)
+			UpdateTerminalLog.shared.beginCommand(for: targetAppID, appName: appLabel, command: "mas \(args.joined(separator: " "))")
+			
 			let process = Process()
 			process.executableURL = masURL
-			process.arguments = Self.masUpgradeArguments(forItemIdentifier: itemID)
+			process.arguments = args
 			let pipe = Pipe()
 			process.standardOutput = pipe
 			process.standardError = pipe
+			
+			let outputLock = NSLock()
+			var collected = ""
+			pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+				let data = handle.availableData
+				if data.isEmpty {
+					handle.readabilityHandler = nil
+					return
+				}
+				let chunk = String(decoding: data, as: UTF8.self)
+				outputLock.lock()
+				collected.append(chunk)
+				outputLock.unlock()
+				UpdateTerminalLog.shared.appendOutput(chunk, for: targetAppID)
+				if let self, !self.isCancelled, let inferred = UpdateTerminalLog.inferProgressState(from: chunk) {
+					self.progressState = inferred
+				}
+			}
+			
 			do {
 				try process.run()
 				process.waitUntilExit()
+				pipe.fileHandleForReading.readabilityHandler = nil
+				let remaining = pipe.fileHandleForReading.readDataToEndOfFile()
+				if !remaining.isEmpty {
+					let chunk = String(decoding: remaining, as: UTF8.self)
+					outputLock.lock()
+					collected.append(chunk)
+					outputLock.unlock()
+					UpdateTerminalLog.shared.appendOutput(chunk, for: targetAppID)
+				}
+				UpdateTerminalLog.shared.endCommand(for: targetAppID, appName: appLabel, exitCode: process.terminationStatus, cancelled: self.isCancelled)
 				if process.terminationStatus == 0 {
 					self.finish()
 				} else if let fallbackError {
 					self.finish(with: fallbackError)
 				} else {
-					let data = pipe.fileHandleForReading.readDataToEndOfFile()
-					let message = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "mas upgrade exited with status \(process.terminationStatus)"
-					self.finish(with: NSError(domain: "LatestAppStoreMasErrorDomain", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: message]))
+					outputLock.lock()
+					let message = collected.trimmingCharacters(in: .whitespacesAndNewlines)
+					outputLock.unlock()
+					let finalMessage = message.isEmpty ? "mas upgrade exited with status \(process.terminationStatus)" : message
+					self.finish(with: NSError(domain: "LatestAppStoreMasErrorDomain", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: finalMessage]))
 				}
 			} catch {
+				pipe.fileHandleForReading.readabilityHandler = nil
+				UpdateTerminalLog.shared.endCommand(for: targetAppID, appName: appLabel, exitCode: -1, cancelled: self.isCancelled)
 				self.finish(with: fallbackError ?? error)
 			}
 		}
