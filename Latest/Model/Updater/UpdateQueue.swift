@@ -12,7 +12,7 @@ import Foundation
 class UpdateQueue: OperationQueue, @unchecked Sendable {
 	
 	// MARK: - Initialization
-	private override init() {
+	override init() {
 		super.init()
 		
 		self.maxConcurrentOperationCount = 3
@@ -20,6 +20,12 @@ class UpdateQueue: OperationQueue, @unchecked Sendable {
 	
 	/// The shared instance of the queue.
 	static let shared = UpdateQueue()
+	
+	/// Lock protecting serial dependency chaining when enqueueing package-manager operations.
+	private let enqueueLock = NSLock()
+	
+	/// The most recently enqueued serial (package-manager) operation, used to chain FIFO dependencies.
+	private weak var lastSerialOperation: UpdateOperation?
 	
 	
 	// MARK: - Public Methods
@@ -60,9 +66,20 @@ class UpdateQueue: OperationQueue, @unchecked Sendable {
 		}
 		
 		// Abort if the app is already in the queue
-		if !self.contains(operation.appIdentifier) {
+		enqueueLock.lock()
+		let shouldEnqueue = !self.contains(operation.appIdentifier)
+		if shouldEnqueue {
+			if operation.requiresSerialExecution {
+				if let previous = self.lastSerialOperation, !previous.isFinished {
+					operation.addDependency(previous)
+				}
+				self.lastSerialOperation = operation
+			}
 			super.addOperation(op)
-			
+		}
+		enqueueLock.unlock()
+		
+		if shouldEnqueue {
 			operation.progressHandler = { identifier in
 				self.notifyObservers(for: identifier)
 			}

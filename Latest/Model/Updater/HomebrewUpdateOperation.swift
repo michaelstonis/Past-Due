@@ -89,6 +89,10 @@ class HomebrewUpdateOperation: UpdateOperation, @unchecked Sendable {
 	/// Whether this operation upgrades a GUI cask or a CLI formula.
 	private let packageKind: PackageKind
 	
+	override var requiresSerialExecution: Bool {
+		return true
+	}
+	
 	/// The running brew process, kept for cancellation.
 	private var process: Process?
 	

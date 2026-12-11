@@ -132,6 +132,12 @@ class UpdateOperation: StatefulOperation, @unchecked Sendable {
 	/// The identifier of the updated app.
 	let appIdentifier: App.Bundle.Identifier
 	
+	/// Whether this update operation must execute strictly one at a time relative to other serial operations
+	/// (used to prevent concurrent CLI package manager lock/prefix conflicts across Homebrew, npm, uv, Cargo, MacPorts, and Nix).
+	var requiresSerialExecution: Bool {
+		return false
+	}
+	
 	/// The handler forwarding the current progress state.
 	var progressHandler: UpdateQueue.ProgressHandler? {
 		didSet {
